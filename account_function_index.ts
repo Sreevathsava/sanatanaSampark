@@ -22,9 +22,24 @@ const SITE = () => env("SITE_URL", "https://sriramadisha.in").replace(/\/$/, "")
 const PHONE = "+91 63626 42994", WA = "916362642994", MAIL = "sriramadisha6@gmail.com";
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>;
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const day = (iso: unknown) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${d} ${MON[m - 1]} ${y}`; };
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 
-type Mail = { to: string; subject: string; title: string; hello?: string; intro: string; rows?: [string, unknown][]; table?: { head: string[]; rows: unknown[][] }; cta?: { label: string; url: string }; cta2?: { label: string; url: string }; note?: string };
+type Mail = { to: string; subject: string; title: string; hello?: string; intro: string; raw?: string; attachments?: { filename: string; content: string; content_id?: string }[]; rows?: [string, unknown][]; table?: { head: string[]; rows: unknown[][] }; cta?: { label: string; url: string }; cta2?: { label: string; url: string }; note?: string };
+// Member ID card (navy + gold), photo embedded inline with cid:memberphoto
+function idCard(m: Row): { html: string; attachments: { filename: string; content: string; content_id: string }[] } {
+  const ph = String(m.photo || ""), mt = ph.match(/^data:image\/(\w+);base64,(.+)$/);
+  const attachments = mt ? [{ filename: `member-photo.${mt[1] === "jpeg" ? "jpg" : mt[1]}`, content: mt[2], content_id: "memberphoto" }] : [];
+  const pic = mt ? `<img src="cid:memberphoto" width="96" height="118" alt="" style="display:block;width:96px;height:118px;object-fit:cover;border-radius:8px;border:2px solid #C9961A">` : `<div style="width:96px;height:118px;border-radius:8px;background:#C9961A;color:#04080F;font:700 44px Georgia,serif;text-align:center;line-height:118px">${esc(String(m.name || "?")[0].toUpperCase())}</div>`;
+  const row = (k: string, v: unknown) => `<div style="font-size:13px;line-height:1.7"><span style="color:#C9961A">${k}:</span> <b style="color:#ffffff">${esc(v)}</b></div>`;
+  const html = `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:440px;margin:0 auto 20px;border-collapse:separate;border:3px solid #C9961A;border-radius:16px;background:#04080F;overflow:hidden">
+<tr><td colspan="2" style="padding:12px 16px;text-align:center;border-bottom:3px solid #C9961A"><div style="color:#C9961A;font-size:11px">🪷 By the Grace of Sri Moola Rama &amp; Sri Raghavendra Swamy</div><div style="color:#ffffff;font:700 20px Georgia,serif;margin-top:4px">🪔 Sanatana Sampark</div></td></tr>
+<tr><td colspan="2" style="padding:10px 16px 0;color:#C9961A;font:700 12px Arial,sans-serif;letter-spacing:1px">MEMBER ID CARD</td></tr>
+<tr><td style="padding:10px 12px 14px 16px;width:100px;vertical-align:top">${pic}</td><td style="padding:10px 16px 14px 4px;vertical-align:top"><div style="color:#ffffff;font:700 18px Georgia,serif;margin-bottom:4px">${esc(m.name)}</div>${row("Member ID", m.id)}${row("Mobile", m.phone)}${row("Valid till", m.membership_till ? day(m.membership_till) : "–")}${row("Member since", m.joined ? day(m.joined) : "–")}</td></tr>
+<tr><td colspan="2" style="padding:8px 12px;background:#C9961A;color:#04080F;font:700 11px Arial,sans-serif;text-align:center">Powered by Sri Rama Disha Digital Solutions · ${PHONE}</td></tr></table>`;
+  return { html, attachments };
+}
 function layout(m: Mail): { html: string; text: string } {
   const rows = (m.rows || []).filter(r => r[1] !== "" && r[1] != null && r[1] !== "–");
   const btn = (c: { label: string; url: string }, alt = false) => `<a href="${esc(c.url)}" style="display:inline-block;background:${alt ? "#ffffff" : "#C9961A"};color:#04080F;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;border:2px solid #C9961A;margin:4px 6px 4px 0">${esc(c.label)}</a>`;
@@ -44,6 +59,7 @@ function layout(m: Mail): { html: string; text: string } {
  <p style="margin:0 0 18px;font-size:16px;line-height:1.6">${m.intro}</p>
  ${rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eee3c8;border-radius:10px;overflow:hidden;margin-bottom:18px">${rows.map(([k, v], i) => `<tr style="background:${i % 2 ? "#fffdf7" : "#fbf6ea"}"><td style="padding:9px 12px;font-size:13px;color:#7a6a45;width:38%;vertical-align:top">${esc(k)}</td><td style="padding:9px 12px;font-size:14px;font-weight:600;vertical-align:top">${v && typeof v === "object" && "html" in (v as Row) ? (v as Row).html : esc(v)}</td></tr>`).join("")}</table>` : ""}
  ${m.table ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eee3c8;margin-bottom:18px;font-size:13px"><tr style="background:#04080F;color:#C9961A">${m.table.head.map(h => `<th align="left" style="padding:8px 10px">${esc(h)}</th>`).join("")}</tr>${m.table.rows.map((r, i) => `<tr style="background:${i % 2 ? "#fffdf7" : "#ffffff"}">${r.map(c => `<td style="padding:7px 10px;border-top:1px solid #f0e6cc">${esc(c)}</td>`).join("")}</tr>`).join("")}</table>` : ""}
+ ${m.raw || ""}
  ${m.cta || m.cta2 ? `<p style="margin:0 0 18px">${m.cta ? btn(m.cta) : ""}${m.cta2 ? btn(m.cta2, true) : ""}</p>` : ""}
  ${m.note ? `<p style="margin:0 0 18px;font-size:13px;color:#6b6457;line-height:1.5">${m.note}</p>` : ""}
  <p style="margin:0 0 22px;font-size:15px">Jai Sri Rama 🙏<br><b>Team Sanatana Sampark</b></p>
@@ -83,9 +99,9 @@ async function callerIsAdmin(req: Request): Promise<boolean> {
   const r = await fetch(`${SB()}/rest/v1/rpc/is_admin`, { method: "POST", headers: { apikey: env("SUPABASE_ANON_KEY"), Authorization: auth, "Content-Type": "application/json" }, body: "{}" });
   return r.ok && (await r.json()) === true;
 }
-async function mail(to: string, m: { subject: string; title: string; hello?: string; intro: string; cta?: { label: string; url: string }; note?: string }) {
+async function mail(to: string, m: { subject: string; title: string; hello?: string; intro: string; cta?: { label: string; url: string }; note?: string; raw?: string; rows?: [string, unknown][]; attachments?: { filename: string; content: string; content_id?: string }[] }) {
   const { html, text } = layout({ to, ...m });
-  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [to], reply_to: ADMIN(), subject: m.subject, html, text }) });
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [to], reply_to: ADMIN(), subject: m.subject, html, text, ...(m.attachments?.length ? { attachments: m.attachments } : {}) }) });
   return r.ok;
 }
 const pwProblem = (p: unknown) => typeof p !== "string" || p.length < 8 ? "Password must be at least 8 characters" : p.length > 72 ? "Password is too long" : "";
@@ -135,6 +151,20 @@ export async function handle(req: Request): Promise<Response> {
       await rest(`${tbl(kind)}?id=eq.${encodeURIComponent(p.id)}`, { method: "PATCH", body: JSON.stringify({ pw_custom: false }) });
       if (p.email) await mail(p.email, { subject: "Your password was reset by our team", title: "Password reset", hello: `Namaste ${p.name},`, intro: "Our team has reset your Sanatana Sampark password as requested. You will receive the temporary password on WhatsApp. Please set your own password after logging in (My account → Profile)." });
       return json({ ok: true, temp });
+    }
+    // 4. Email the member ID card (the member themselves, or the admin for any member)
+    if (b.action === "email_id_card") {
+      const auth = req.headers.get("Authorization") || "";
+      const u = await fetch(`${SB()}/auth/v1/user`, { headers: { apikey: env("SUPABASE_ANON_KEY"), Authorization: auth } });
+      const uid = u.ok ? (await u.json())?.id : null;
+      const [m] = await rest(`members?id=eq.${encodeURIComponent(String(b.id || ""))}&select=*`);
+      if (!m) return json({ ok: false, error: "Member not found" }, 404);
+      if (!(uid && m.user_id === uid) && !await callerIsAdmin(req)) return json({ ok: false, error: "Please log in again" }, 403);
+      if (!m.email) return json({ ok: false, error: "No email is saved for this member" }, 400);
+      if (m.membership_status !== "active") return json({ ok: false, error: "The ID card is available once membership is active" }, 400);
+      const card = idCard(m);
+      const sent = await mail(m.email, { subject: "Your Sanatana Sampark member ID card 🪔", title: "Your member ID card", hello: `Namaste ${m.name},`, intro: "Here is your Sanatana Sampark member ID card. Please show it when you meet our purohits or contact our team.", raw: card.html, attachments: card.attachments, cta: { label: "Open My account", url: `${SITE()}#account` } });
+      return json(sent ? { ok: true } : { ok: false, error: "Could not send the email right now" }, sent ? 200 : 500);
     }
     return json({ ok: false, error: "Unknown action" }, 400);
   } catch (e) { console.error(e); return json({ ok: false, error: "Something went wrong. Please try again." }, 500); }

@@ -49,7 +49,20 @@ async function list(table: string, query: string): Promise<Row[]> {
 }
 
 // ---------- email layout (same look as sriramadisha.in: navy #04080F + gold #C9961A) ----------
-type Mail = { to: string; subject: string; title: string; hello?: string; intro: string; rows?: [string, unknown][]; table?: { head: string[]; rows: unknown[][] }; cta?: { label: string; url: string }; cta2?: { label: string; url: string }; note?: string };
+type Mail = { to: string; subject: string; title: string; hello?: string; intro: string; raw?: string; attachments?: { filename: string; content: string; content_id?: string }[]; rows?: [string, unknown][]; table?: { head: string[]; rows: unknown[][] }; cta?: { label: string; url: string }; cta2?: { label: string; url: string }; note?: string };
+// Member ID card (navy + gold), photo embedded inline with cid:memberphoto
+export function idCard(m: Row): { html: string; attachments: { filename: string; content: string; content_id: string }[] } {
+  const ph = String(m.photo || ""), mt = ph.match(/^data:image\/(\w+);base64,(.+)$/);
+  const attachments = mt ? [{ filename: `member-photo.${mt[1] === "jpeg" ? "jpg" : mt[1]}`, content: mt[2], content_id: "memberphoto" }] : [];
+  const pic = mt ? `<img src="cid:memberphoto" width="96" height="118" alt="" style="display:block;width:96px;height:118px;object-fit:cover;border-radius:8px;border:2px solid #C9961A">` : `<div style="width:96px;height:118px;border-radius:8px;background:#C9961A;color:#04080F;font:700 44px Georgia,serif;text-align:center;line-height:118px">${esc(String(m.name || "?")[0].toUpperCase())}</div>`;
+  const row = (k: string, v: unknown) => `<div style="font-size:13px;line-height:1.7"><span style="color:#C9961A">${k}:</span> <b style="color:#ffffff">${esc(v)}</b></div>`;
+  const html = `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:440px;margin:0 auto 20px;border-collapse:separate;border:3px solid #C9961A;border-radius:16px;background:#04080F;overflow:hidden">
+<tr><td colspan="2" style="padding:12px 16px;text-align:center;border-bottom:3px solid #C9961A"><div style="color:#C9961A;font-size:11px">🪷 By the Grace of Sri Moola Rama &amp; Sri Raghavendra Swamy</div><div style="color:#ffffff;font:700 20px Georgia,serif;margin-top:4px">🪔 Sanatana Sampark</div></td></tr>
+<tr><td colspan="2" style="padding:10px 16px 0;color:#C9961A;font:700 12px Arial,sans-serif;letter-spacing:1px">MEMBER ID CARD</td></tr>
+<tr><td style="padding:10px 12px 14px 16px;width:100px;vertical-align:top">${pic}</td><td style="padding:10px 16px 14px 4px;vertical-align:top"><div style="color:#ffffff;font:700 18px Georgia,serif;margin-bottom:4px">${esc(m.name)}</div>${row("Member ID", m.id)}${row("Mobile", m.phone)}${row("Valid till", m.membership_till ? day(m.membership_till) : "–")}${row("Member since", m.joined ? day(m.joined) : "–")}</td></tr>
+<tr><td colspan="2" style="padding:8px 12px;background:#C9961A;color:#04080F;font:700 11px Arial,sans-serif;text-align:center">Powered by Sri Rama Disha Digital Solutions · ${PHONE}</td></tr></table>`;
+  return { html, attachments };
+}
 export function layout(m: Mail): { html: string; text: string } {
   const rows = (m.rows || []).filter(r => r[1] !== "" && r[1] != null && r[1] !== "–");
   const btn = (c: { label: string; url: string }, alt = false) => `<a href="${esc(c.url)}" style="display:inline-block;background:${alt ? "#ffffff" : "#C9961A"};color:#04080F;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;border:2px solid #C9961A;margin:4px 6px 4px 0">${esc(c.label)}</a>`;
@@ -69,6 +82,7 @@ export function layout(m: Mail): { html: string; text: string } {
  <p style="margin:0 0 18px;font-size:16px;line-height:1.6">${m.intro}</p>
  ${rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eee3c8;border-radius:10px;overflow:hidden;margin-bottom:18px">${rows.map(([k, v], i) => `<tr style="background:${i % 2 ? "#fffdf7" : "#fbf6ea"}"><td style="padding:9px 12px;font-size:13px;color:#7a6a45;width:38%;vertical-align:top">${esc(k)}</td><td style="padding:9px 12px;font-size:14px;font-weight:600;vertical-align:top">${v && typeof v === "object" && "html" in (v as Row) ? (v as Row).html : esc(v)}</td></tr>`).join("")}</table>` : ""}
  ${m.table ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eee3c8;margin-bottom:18px;font-size:13px"><tr style="background:#04080F;color:#C9961A">${m.table.head.map(h => `<th align="left" style="padding:8px 10px">${esc(h)}</th>`).join("")}</tr>${m.table.rows.map((r, i) => `<tr style="background:${i % 2 ? "#fffdf7" : "#ffffff"}">${r.map(c => `<td style="padding:7px 10px;border-top:1px solid #f0e6cc">${esc(c)}</td>`).join("")}</tr>`).join("")}</table>` : ""}
+ ${m.raw || ""}
  ${m.cta || m.cta2 ? `<p style="margin:0 0 18px">${m.cta ? btn(m.cta) : ""}${m.cta2 ? btn(m.cta2, true) : ""}</p>` : ""}
  ${m.note ? `<p style="margin:0 0 18px;font-size:13px;color:#6b6457;line-height:1.5">${m.note}</p>` : ""}
  <p style="margin:0 0 22px;font-size:15px">Jai Sri Rama 🙏<br><b>Team Sanatana Sampark</b></p>
@@ -115,7 +129,8 @@ export async function plan(ev: any): Promise<Mail[]> {
           user(r.email, { subject: "We received your membership payment", title: "Payment received – under verification", hello: `Namaste ${r.name},`, intro: "Thank you! We have received your membership payment details. Our team will verify it and activate your membership shortly.", rows: [["Amount", inr(r.membership_amount)], ["UTR / reference", r.membership_utr], ["Submitted on", when]], cta: { label: "View membership", url: site + "#membership" } });
         } else if (s === "active") {
           if (!byAdmin) admin({ subject: `Membership activated – ${r.name}`, title: "Membership activated", intro: "This membership was activated.", rows: who });
-          user(r.email, { subject: "Your Sanatana Sampark membership is active 🙏", title: "Membership activated", hello: `Namaste ${r.name},`, intro: "Your payment is verified and your membership is now <b>active</b>. You can send booking requests to purohits right away.", rows: [["Member ID", r.id], ["Valid till", day(r.membership_till)]], cta: { label: "Book a purohit", url: site + "#priests" } });
+          const full = (await get("members", "id", r.id)) || r, card = idCard(full);
+          user(r.email, { subject: "Your Sanatana Sampark membership is active – your member ID card 🙏", title: "Membership activated", hello: `Namaste ${r.name},`, intro: "Your payment is verified and your membership is now <b>active</b>. Your member ID card is below – you can also download it any time from My account.", raw: card.html, attachments: card.attachments, rows: [["Member ID", r.id], ["Valid till", day(r.membership_till)]], cta: { label: "Book a purohit", url: site + "#priests" } });
         } else if (s === "Payment not received") {
           user(r.email, { subject: "We could not verify your membership payment", title: "Payment not verified", hello: `Namaste ${r.name},`, intro: "We could not find your membership payment with the reference you shared. Please check the UTR number and submit it again, or WhatsApp us a screenshot.", rows: [["UTR you entered", o.membership_utr]], cta: { label: "Submit again", url: site + "#membership" }, cta2: { label: "WhatsApp us", url: `https://wa.me/${WA}` } });
           if (!byAdmin) admin({ subject: `Membership payment rejected – ${r.name}`, title: "Membership payment marked not received", intro: "", rows: who });
@@ -156,23 +171,24 @@ export async function plan(ev: any): Promise<Mail[]> {
     const [m, p, pj] = await Promise.all([get("members", "id", b.member_id), get("priests", "id", b.priest_id), get("poojas", "id", b.pooja_id)]);
     const pn = pj?.name || b.pooja_id, when2 = `${day(b.date)}${b.time ? ", " + b.time : ""}`;
     const info: [string, unknown][] = [["Booking ID", b.id], ["Pooja", pn], ["Date & time", when2], ["Purohit", p?.name], ["Where", b.mode], ["Samagri", b.samagri], ["Venue", b.address], ["Dakshina", inr(b.price)], ["Status", b.status]];
+    const forMember = (rows: [string, unknown][], st = b.status) => /^(Confirmed|Completed)$/.test(st) ? rows : rows.filter(x => x[0] !== "Dakshina");
     const adminRows: [string, unknown][] = [...info, ["Devotee", m ? `${m.name} · ${m.phone}` : ""], ["Devotee email", m?.email], ["Purohit mobile", p?.phone], ["Gotra", b.gotra], ["Sankalpa", famText(b.family)], ["Notes", b.notes], ["Time", when]];
     if (op === "INSERT") {
       admin({ subject: `New booking ${b.id} – ${pn} on ${day(b.date)}`, title: "New booking request", intro: "Please confirm with the purohit and update the booking status.", rows: [...adminRows, ["WhatsApp purohit", p?.wa ? { html: `<a href="${wa(p.wa, `Namaskara ${p.name}, new booking request ${b.id}: ${pn} on ${when2} at ${b.area || ""}. Please confirm. – Sanatana Sampark`)}">Message ${esc(p.name)}</a>` } : ""]] });
-      user(m?.email, { subject: `Booking request received – ${pn}`, title: "Booking request received", hello: `Namaste ${m?.name || ""},`, intro: "Thank you! We have received your booking request. Our team will confirm the purohit, date and dakshina with you shortly.", rows: info, cta: { label: "Track my booking", url: site + "#account" } });
+      user(m?.email, { subject: `Booking request received – ${pn}`, title: "Booking request received", hello: `Namaste ${m?.name || ""},`, intro: "Thank you! We have received your booking request. Our team will confirm the purohit, date and dakshina with you shortly.", rows: forMember(info), cta: { label: "Track my booking", url: site + "#account" } });
     } else if (op === "UPDATE") {
       if (ch("status")) {
         const s = r.status;
         const msg: Row = { "Accepted by purohit": ["The purohit has accepted your request", "The purohit has accepted your booking. Our team will call you to confirm the final details."], "Confirmed": ["Your booking is confirmed 🙏", "Your pooja is confirmed. The purohit will arrive at the scheduled time. Please keep the samagri and sankalpa details ready."], "Completed": ["Pooja completed – please share your review", "We hope the pooja went well. Your review helps other devotees choose the right purohit."], "Declined by purohit": ["The purohit is not available", "The purohit is unable to take this booking. Our team will suggest another purohit – or you can choose one yourself."], "Cancelled": ["Your booking is cancelled", "This booking has been cancelled. If this was a mistake, please contact us."] };
-        if (msg[s]) user(m?.email, { subject: `${msg[s][0]} – ${pn}`, title: msg[s][0], hello: `Namaste ${m?.name || ""},`, intro: msg[s][1], rows: [...info, ["Note from us", r.admin_note]], cta: s === "Completed" ? { label: "Write a review", url: site + "#priest-" + r.priest_id } : s === "Declined by purohit" ? { label: "Find another purohit", url: site + "#priests" } : { label: "View booking", url: site + "#account" }, cta2: { label: "WhatsApp us", url: `https://wa.me/${WA}?text=${encodeURIComponent("About booking " + r.id)}` } });
+        if (msg[s]) user(m?.email, { subject: `${msg[s][0]} – ${pn}`, title: msg[s][0], hello: `Namaste ${m?.name || ""},`, intro: msg[s][1], rows: forMember([...info, ["Note from us", r.admin_note]], s), cta: s === "Completed" ? { label: "Write a review", url: site + "#priest-" + r.priest_id } : s === "Declined by purohit" ? { label: "Find another purohit", url: site + "#priests" } : { label: "View booking", url: site + "#account" }, cta2: { label: "WhatsApp us", url: `https://wa.me/${WA}?text=${encodeURIComponent("About booking " + r.id)}` } });
         if (s === "Confirmed") user(p?.email, { subject: `Booking confirmed – ${pn} on ${day(r.date)}`, title: "New confirmed pooja", hello: `Namaskara ${p?.name || ""},`, intro: "A pooja booking has been confirmed for you. Devotee details are below.", rows: [...info, ["Devotee", m ? `${m.name} · ${m.phone}` : ""], ["Gotra", r.gotra], ["Sankalpa", famText(r.family)], ["Notes", r.notes]], cta: { label: "Open my dashboard", url: site + "#account" } });
         if (!byAdmin) admin({ subject: `Booking ${r.id}: ${o.status} → ${s}`, title: `Booking status changed to “${s}”`, intro: s === "Cancelled" ? "The devotee cancelled this request." : "The purohit updated this booking.", rows: adminRows });
       }
       if (ch("payout") && r.payout === "Paid") user(p?.email, { subject: `Dakshina paid – booking ${r.id}`, title: "Dakshina paid", hello: `Namaskara ${p?.name || ""},`, intro: `We have paid your dakshina of <b>${inr(r.price)}</b> for this pooja. Dhanyavadagalu 🙏`, rows: info });
-      if (ch("admin_note") && r.admin_note && !ch("status")) user(m?.email, { subject: `Update on your booking – ${pn}`, title: "Update on your booking", hello: `Namaste ${m?.name || ""},`, intro: esc(r.admin_note), rows: info, cta: { label: "View booking", url: site + "#account" } });
+      if (ch("admin_note") && r.admin_note && !ch("status")) user(m?.email, { subject: `Update on your booking – ${pn}`, title: "Update on your booking", hello: `Namaste ${m?.name || ""},`, intro: esc(r.admin_note), rows: forMember(info), cta: { label: "View booking", url: site + "#account" } });
       if (ch("date") || ch("time") || ch("priest_id") || ch("price")) {
         const d = diff(r, o, ["admin_note"]); if (ch("priest_id")) d.push(["Purohit", p?.name || r.priest_id]);
-        if (byAdmin) user(m?.email, { subject: `Booking details changed – ${pn}`, title: "Your booking details were updated", hello: `Namaste ${m?.name || ""},`, intro: "We updated your booking as discussed:", rows: [...d, ...info] });
+        if (byAdmin) user(m?.email, { subject: `Booking details changed – ${pn}`, title: "Your booking details were updated", hello: `Namaste ${m?.name || ""},`, intro: "We updated your booking as discussed:", rows: forMember([...d, ...info]) });
         else admin({ subject: `Booking ${r.id} details changed`, title: "Booking details changed", intro: "", rows: [...d, ...adminRows] });
       }
     } else if (op === "DELETE" && !byAdmin) admin({ subject: `Booking deleted – ${o.id}`, title: "Booking deleted", intro: "", rows: adminRows });
@@ -181,17 +197,26 @@ export async function plan(ev: any): Promise<Mail[]> {
   if (T === "orders") {
     const x = op === "DELETE" ? o : r;
     if (op === "INSERT") await new Promise(res => setTimeout(res, 4000)); // items are saved right after the order
-    const [m, items] = await Promise.all([get("members", "id", x.member_id), list("order_items", `order_id=eq.${encodeURIComponent(x.id)}&select=*&order=pos`)]);
-    const tbl = { head: ["Item", "Qty", "Sets", "Amount"], rows: items.map((i: Row) => [i.name, i.qty_label, i.qty, inr(i.price * i.qty)]) };
-    const info: [string, unknown][] = [["Order ID", x.id], ["Items", items.length], ["Items total", inr(x.sub)], ["Delivery", `${x.mode || ""}${x.ship ? " – " + inr(x.ship) : ""}`], ["Total paid", inr(x.total)], ["UTR / reference", x.utr], ["Delivery address", x.address], ["Status", x.status], ["Tracking no.", x.awb]];
+    const [m, items, st] = await Promise.all([get("members", "id", x.member_id), list("order_items", `order_id=eq.${encodeURIComponent(x.id)}&select=*&order=pos`), get("settings", "id", 1)]);
+    const billed = !["Requested"].includes(x.status) && Number(x.total) > 0;
+    const plain = { head: ["Item", "Qty", "Sets"], rows: items.map((i: Row) => [i.name, i.qty_label, i.qty]) };
+    const bill = { head: ["Item", "Qty", "Sets", "Amount"], rows: [...items.map((i: Row) => [i.name, i.qty_label, i.qty, inr(i.price * i.qty)]), ["Items total", "", "", inr(x.sub)], [`${x.mode || "Delivery"} charges`, "", "", inr(x.ship)], [`Platform fee`, "", "", inr(x.fee)], ["TOTAL", "", "", inr(x.total)]] };
+    const map = x.map_link || (x.lat ? `https://www.google.com/maps?q=${x.lat},${x.lng}` : "");
+    const base: [string, unknown][] = [["Order ID", x.id], ["Delivery by", x.mode], ["Delivery address", x.address], ["Map location", map ? { html: `<a href="${esc(map)}">Open location</a>` } : ""], ["Notes", x.notes], ["Status", x.status], ["Tracking no.", x.awb]];
+    const payHow = `Please pay <b>${inr(x.total)}</b>${st?.upi ? ` by UPI to <b>${esc(st.upi)}</b>` : ""} and enter the UPI transaction ID (UTR) in My account → Orders, or reply on WhatsApp with the payment screenshot. Your order is dispatched once the payment is verified.`;
     if (op === "INSERT") {
-      admin({ subject: `New order ${x.id} – ${inr(x.total)} (verify UTR ${x.utr})`, title: "New pooja items order", intro: "Please verify the payment in your UPI app, then pack and dispatch.", rows: [...info, ["Member", m ? `${m.name} · ${m.phone}` : ""], ["Time", when]], table: tbl });
-      user(m?.email, { subject: `Order received – ${x.id}`, title: "Thank you for your order", hello: `Namaste ${m?.name || ""},`, intro: "We have received your pooja items order and payment details. We will verify the payment and dispatch your order soon.", rows: info, table: tbl, cta: { label: "Track my order", url: site + "#account" } });
+      const est = items.reduce((t: number, i: Row) => t + i.price * i.qty, 0);
+      admin({ subject: `New delivery request ${x.id} – prepare bill (${x.mode})`, title: "New pooja items delivery request", intro: `Please prepare the itemized bill (items + ${esc(x.mode)} charges + platform fee) in Admin → Orders and share it with the member.`, rows: [...base, ["Member", m ? `${m.name} · ${m.phone}` : ""], ["Member email", m?.email], ["Catalogue total", inr(est)], ["Time", when]], table: { head: ["Item", "Qty", "Sets", "Amount"], rows: items.map((i: Row) => [i.name, i.qty_label, i.qty, inr(i.price * i.qty)]) } });
+      user(m?.email, { subject: `Delivery request received – ${x.id}`, title: "We received your delivery request", hello: `Namaste ${m?.name || ""},`, intro: `Thank you! We will share the itemized bill (items + ${esc(x.mode)} charges + platform fee) with you on WhatsApp and email. Please pay only after you receive the bill.`, rows: base, table: plain, cta: { label: "Track my request", url: site + "#account" } });
     } else if (op === "UPDATE" && (ch("status") || ch("awb"))) {
-      const txt: Row = { "Payment verified": "Your payment is verified. We are preparing your order.", "Packed": "Your order is packed and will be dispatched soon.", "Dispatched": "Your order is on its way!" + (x.awb ? ` Tracking number: <b>${esc(x.awb)}</b>.` : ""), "Delivered": "Your order has been delivered. May your pooja be blessed 🙏", "Cancelled": "Your order has been cancelled. If you have paid, we will contact you about the refund.", "Payment submitted": "We are verifying your payment." };
-      user(m?.email, { subject: `Order ${x.id}: ${x.status}`, title: `Order ${x.status.toLowerCase()}`, hello: `Namaste ${m?.name || ""},`, intro: txt[x.status] || "Your order was updated.", rows: info, table: tbl, cta: { label: "View my orders", url: site + "#account" } });
-      if (!byAdmin) admin({ subject: `Order ${x.id}: ${o.status} → ${x.status}`, title: "Order status changed", intro: "", rows: info });
-    } else if (op === "DELETE" && !byAdmin) admin({ subject: `Order deleted – ${o.id}`, title: "Order deleted", intro: "", rows: info });
+      if (x.status === "Bill shared") {
+        user(m?.email, { subject: `Your itemized bill – order ${x.id} (${inr(x.total)})`, title: "Your itemized bill", hello: `Namaste ${m?.name || ""},`, intro: payHow, rows: base, table: bill, cta: { label: "Enter payment details", url: site + "#account" }, cta2: { label: "WhatsApp us", url: `https://wa.me/${WA}?text=${encodeURIComponent("Payment for order " + x.id)}` } });
+      } else {
+        const txt: Row = { "Payment submitted": "Thank you! We are verifying your payment.", "Payment verified": "Your payment is verified. We are preparing your order.", "Packed": "Your order is packed and will be dispatched soon.", "Dispatched": "Your order is on its way!" + (x.awb ? ` Tracking number: <b>${esc(x.awb)}</b>.` : ""), "Delivered": "Your order has been delivered. May your pooja be blessed 🙏", "Cancelled": "Your order has been cancelled. If you have paid, we will contact you about the refund." };
+        if (txt[x.status]) user(m?.email, { subject: `Order ${x.id}: ${x.status}`, title: `Order ${x.status.toLowerCase()}`, hello: `Namaste ${m?.name || ""},`, intro: txt[x.status], rows: [...base, ...(billed ? [["Bill total", inr(x.total)] as [string, unknown]] : [])], table: billed ? bill : plain, cta: { label: "View my orders", url: site + "#account" } });
+      }
+      if (!byAdmin) admin({ subject: x.status === "Payment submitted" ? `Payment to verify – order ${x.id} (UTR ${x.utr})` : `Order ${x.id}: ${o.status} → ${x.status}`, title: x.status === "Payment submitted" ? "Order payment submitted – please verify" : "Order status changed", intro: "", rows: [...base, ["Member", m ? `${m.name} · ${m.phone}` : ""], ["Bill total", billed ? inr(x.total) : ""], ["UTR / reference", x.utr], ["Time", when]], table: billed ? bill : plain });
+    } else if (op === "DELETE" && !byAdmin) admin({ subject: `Order deleted – ${o.id}`, title: "Order deleted", intro: "", rows: base });
   }
 
   if (T === "queries") {
@@ -217,7 +242,7 @@ export async function plan(ev: any): Promise<Mail[]> {
 
 async function send(m: Mail): Promise<string> {
   const { html, text } = layout(m);
-  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [m.to], reply_to: ADMIN(), subject: m.subject, html, text }) });
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [m.to], reply_to: ADMIN(), subject: m.subject, html, text, ...(m.attachments?.length ? { attachments: m.attachments } : {}) }) });
   return `${m.to}: ${r.status}${r.ok ? "" : " " + (await r.text()).slice(0, 200)}`;
 }
 
