@@ -597,7 +597,7 @@ const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSO
 // ---------- Store ----------
 function blank() {
   return {
-    settings: { fee: 251, validity: 365, upi: "", payee: "Sri Rama Disha Digital Solutions", qr: "", adminUser: "admin", adminPass: "JaiSriRama@108", courier: 100, porter: "Porter charges as per actual distance, paid on delivery", reward: 0, porterEst: 80, platformPct: 5, platformMin: 15 },
+    settings: { fee: 501, validity: 365, upi: "8904669001@idfcfirst", payee: "Sri Rama Disha Digital Solutions", qr: "", adminUser: "admin", adminPass: "JaiSriRama@108", courier: 100, porter: "Porter charges as per actual distance, paid on delivery", reward: 0, porterEst: 80, platformPct: 5, platformMin: 15 },
     members: [], priests: SAMPLE_PRIESTS.map(p => ({ ...p, photo: "", joined: Date.now(), offerings: p.offerings.map(([poojaId, price]) => ({ poojaId, price })) })),
     poojas: JSON.parse(JSON.stringify(POOJAS)), bookings: [], orders: [], queries: [], reviews: [], gitaExtra: [], namesExtra: [], events: []
   };
@@ -704,7 +704,7 @@ function modal(html, onReady) { const m = document.createElement("div"); m.class
 function ask(msg, yes = "Yes") { return new Promise(r => { const m = modal(`<h3>${esc(msg)}</h3><div class="row" style="margin-top:14px"><button class="btn" id="cy">${esc(yes)}</button><button class="btn alt" data-close>Cancel</button></div>`); m.querySelector("#cy").onclick = () => { m.remove(); r(true); }; }); }
 const copy = async (txt, ok = "Copied") => { try { await navigator.clipboard.writeText(txt); toast(ok); } catch (e) { modal(`<h3>Copy this</h3><textarea readonly style="min-height:120px">${esc(txt)}</textarea><button class="btn alt" data-close style="margin-top:10px">Close</button>`); } };
 const fd = f => Object.fromEntries(new FormData(f).entries());
-function readPhoto(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { const c = document.createElement("canvas"), s = 240 / Math.max(img.width, img.height); c.width = img.width * Math.min(1, s); c.height = img.height * Math.min(1, s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", .82)); }; img.onerror = rej; img.src = r.result; }; r.onerror = rej; r.readAsDataURL(file); }); }
+function readPhoto(file, max = 240, q = .82) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { const c = document.createElement("canvas"), s = max / Math.max(img.width, img.height); c.width = Math.round(img.width * Math.min(1, s)); c.height = Math.round(img.height * Math.min(1, s)); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", q)); }; img.onerror = rej; img.src = r.result; }; r.onerror = rej; r.readAsDataURL(file); }); }
 const avatar = p => p.photo ? `<img class="avatar" src="${esc(p.photo)}" alt="">` : `<span class="avatar">${esc((p.name || "?").replace(/^(Vedamurthy|Pandit|Sri)\s+/, "")[0])}</span>`;
 const parseLoc = s => { const m = String(s || "").match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || String(s || "").match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); return m ? { lat: +m[1], lng: +m[2] } : null; };
 const status = s => `<span class="tag ${/active|approved|confirmed|completed|delivered|verified|answered/i.test(s) ? "ok" : /cancel|declin|block|reject/i.test(s) ? "bad" : ""}">${esc(s)}</span>`;
@@ -906,9 +906,10 @@ function bookModal(pid, poojaId) {
 }
 
 // ---------- Payment box ----------
-function payBox(amount, note, id) {
-  const s = DB.settings, upi = `upi://pay?pa=${encodeURIComponent(s.upi)}&pn=${encodeURIComponent(s.payee)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
-  if (s.upi && !s.qr) onRender(() => { const el = $("#" + id); if (el && window.QRCode) { el.innerHTML = ""; new QRCode(el, { text: upi, width: 200, height: 200 }); } else if (el) el.textContent = "UPI ID: " + s.upi; });
+const MEMBERSHIP_UPI = "8904669001@idfcfirst";
+function payBox(amount, note, id, gen) {
+  const s = gen ? { ...DB.settings, upi: DB.settings.upi || MEMBERSHIP_UPI, qr: "" } : DB.settings, upi = `upi://pay?pa=${String(s.upi).replace(/[^\w.@-]/g, "")}&pn=${encodeURIComponent(s.payee)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
+  if (s.upi && !s.qr) onRender(() => { const el = $("#" + id); if (el && window.QRCode) { el.innerHTML = ""; new QRCode(el, { text: upi, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }); } else if (el) el.textContent = "UPI ID: " + s.upi; });
   if (!s.qr && !s.upi) return `<div class="card"><p>Online payment QR is being set up. Please WhatsApp us to pay <b>${inr(amount)}</b>.</p><a class="btn wa" target="_blank" rel="noopener" href="${waLink(APP.wa, "Namaste, I want to pay " + inr(amount) + " for " + note)}">WhatsApp us</a></div>`;
   return `<div class="card" style="text-align:center"><p style="margin-top:0">Scan with any UPI app (GPay, PhonePe, Paytm) and pay</p><p style="font:700 32px Eczar;margin:4px 0;color:var(--saf)">${inr(amount)}</p>
   <div class="qr" id="${id}">${s.qr ? `<img src="${esc(s.qr)}" alt="Payment QR code" style="width:220px;max-width:100%">` : ""}</div>
@@ -962,7 +963,7 @@ PAGES.join = ref => {
   onRender(() => {
     $("#samewa").onchange = e => { if (e.target.checked) $("[name=wa]").value = $("[name=phone]").value; };
     $("#noemail").onchange = e => { const i = $("#jemail"); i.required = !e.target.checked; i.disabled = e.target.checked; if (e.target.checked) i.value = ""; $("#noemailnote").hidden = !e.target.checked; };
-    let jphoto = ""; $("#jph").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { jphoto = await readPhoto(f); $("#jphv").innerHTML = `<img class="avatar" src="${jphoto}" alt="">`; } catch (x) { toast("Could not read that image"); } };
+    let jphoto = ""; $("#jph").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { jphoto = await readPhoto(f, 800, .92); $("#jphv").innerHTML = `<img class="avatar" src="${jphoto}" alt="">`; } catch (x) { toast("Could not read that image"); } };
     $("#jf")._photo = () => jphoto;
     $("#jf").onsubmit = async e => {
       e.preventDefault(); const f = fd(e.target), ph = cleanPhone(f.phone), wa = cleanPhone(f.wa || f.phone);
@@ -1057,7 +1058,7 @@ PAGES.membership = () => {
   return `<div class="page wrap" style="max-width:760px"><h1>Membership</h1>
   ${memActive(m) ? `<div class="card"><h3>Your membership is active ${status("Active")}</h3><p>Valid till <b>${dstr(ms.till)}</b>. You can now send booking requests.</p><a class="btn" href="#priests">Book a purohit</a></div>`
       : ms.status === "Payment submitted" ? `<div class="card"><h3>Payment submitted ${status("Under verification")}</h3><p>UTR / reference <b>${esc(ms.utr)}</b>. We usually verify within a few hours.</p><a class="btn wa" target="_blank" rel="noopener" href="${waLink(APP.wa, `Namaste, I paid the membership fee. UTR ${ms.utr}. Member ${m.name} (${m.phone}).`)}">Send screenshot on WhatsApp</a></div>`
-        : `<p>One-time membership fee of <b>${inr(s.fee)}</b>, valid for ${s.validity} days.</p><div class="grid g2"><div class="card"><h3>How to pay</h3><p>Our team will share the payment details with you on WhatsApp${m.email ? " and email" : ""}.</p><a class="btn wa" target="_blank" rel="noopener" href="${waLink(APP.wa, `Namaste 🙏 Please share the payment details for my ${APP.name} membership. Member ${m.name} (${m.id}), mobile ${m.phone}.`)}">Get payment details on WhatsApp</a></div><form class="card" id="utrf"><h3>After paying</h3><label>UPI transaction ID / UTR *</label><input name="utr" required minlength="6" placeholder="12-digit UTR from your UPI app"><button class="btn" style="margin-top:12px">I have paid</button><p class="sm mut">Our team verifies the payment and activates your membership.</p></form></div>`}</div>`;
+        : `<p>One-time membership fee of <b>${inr(s.fee)}</b>, valid for ${s.validity} days.</p><div class="grid g2"><div>${payBox(s.fee, "Membership " + m.id, "qrm", true)}<p class="sm" style="text-align:center"><a target="_blank" rel="noopener" href="${waLink(APP.wa, `Namaste 🙏 I need help paying my ${APP.name} membership fee. Member ${m.name} (${m.id}), mobile ${m.phone}.`)}">Need help? WhatsApp us</a></p></div><form class="card" id="utrf"><h3>After paying</h3><label>UPI transaction ID / UTR *</label><input name="utr" required minlength="6" placeholder="12-digit UTR from your UPI app"><button class="btn" style="margin-top:12px">I have paid</button><p class="sm mut">Our team verifies the payment and activates your membership.</p></form></div>`}</div>`;
 };
 PAGES.cart = () => {
   const m = me(), s = DB.settings;
@@ -1095,7 +1096,7 @@ PAGES.contact = () => `<div class="page wrap"><h1>Contact us</h1><div class="gri
 // ---------- Member ID card ----------
 function idCardPng(m) {
   return new Promise((res, rej) => {
-    const W = 1012, H = 638, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+    const W = 1012, H = 638, SC = 3, c = document.createElement("canvas"); c.width = W * SC; c.height = H * SC; const g = c.getContext("2d"); g.scale(SC, SC); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     const draw = (img, qr) => {
       g.fillStyle = "#04080F"; rr(0, 0, W, H, 36); g.fill();
@@ -1117,8 +1118,9 @@ function idCardPng(m) {
       g.fillStyle = "#C9961A"; g.fillRect(10, H - 90, W - 20, 70); g.fillStyle = "#04080F"; g.textAlign = "center"; g.font = "bold 24px Mukta, sans-serif"; g.fillText("Powered by Sri Rama Disha Digital Solutions · +91 63626 42994", W / 2, H - 47);
       try { res(c.toDataURL("image/png")); } catch (e) { rej(e); }
     };
-    const getQr = () => new Promise(r => { try { if (!window.QRCode) return r(null); const d = document.createElement("div"); new QRCode(d, { text: `${APP.name} | ${m.id} | ${m.name} | valid till ${m.membership.till ? dstr(m.membership.till) : "-"}`, width: 150, height: 150 }); setTimeout(() => { const cv = d.querySelector("canvas"); r(cv || null); }, 30); } catch (e) { r(null); } });
-    getQr().then(qr => { if (!m.photo) return draw(null, qr); const im = new Image(); im.onload = () => draw(im, qr); im.onerror = () => draw(null, qr); im.src = m.photo; });
+    const getQr = () => new Promise(r => { try { if (!window.QRCode) return r(null); const d = document.createElement("div"); new QRCode(d, { width: 450, height: 450, correctLevel: QRCode.CorrectLevel.M, text: `${APP.name} | ${m.id} | ${m.name} | valid till ${m.membership.till ? dstr(m.membership.till) : "-"}` }); setTimeout(() => { const cv = d.querySelector("canvas"); r(cv || null); }, 30); } catch (e) { r(null); } });
+    const fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => { }) : Promise.resolve();
+    fontsReady.then(getQr).then(qr => { if (!m.photo) return draw(null, qr); const im = new Image(); im.onload = () => draw(im, qr); im.onerror = () => draw(null, qr); im.src = m.photo; });
   });
 }
 async function emailIdCard(m) {
@@ -1142,7 +1144,7 @@ function memberDash() {
     if ($("#idcardbox")) idCardPng(m).then(url => { $("#idcardbox").innerHTML = `<img src="${url}" alt="Member ID card of ${esc(m.name)}" style="width:100%;max-width:520px;border-radius:14px;box-shadow:0 6px 20px #0003">`; $("#iddl").href = url; }).catch(() => { $("#idcardbox").textContent = "Could not draw the card on this device."; });
     const im = $("#idmail"); if (im) im.onclick = () => emailIdCard(m);
     const iw = $("#idwa"); if (iw) iw.onclick = () => window.open(waLink(m.wa || m.phone, `🪔 ${APP.name} – Member ID card\nName: ${m.name}\nMember ID: ${m.id}\nValid till: ${dstr(m.membership.till)}`), "_blank");
-    const mph = $("#mph"); if (mph) mph.onchange = async e => { const f = e.target.files[0]; if (!f) return; try { m.photo = await readPhoto(f); $("#mphv").innerHTML = `<img class="avatar" src="${m.photo}" alt="">`; save(); toast("Photo updated"); } catch (x) { toast("Could not read that image"); } };
+    const mph = $("#mph"); if (mph) mph.onchange = async e => { const f = e.target.files[0]; if (!f) return; try { m.photo = await readPhoto(f, 800, .92); $("#mphv").innerHTML = `<img class="avatar" src="${m.photo}" alt="">`; save(); toast("Photo updated"); } catch (x) { toast("Could not read that image"); } };
     const pf = $("#pf"); if (pf) pf.onsubmit = e => { e.preventDefault(); const f = fd(pf), l = parseLoc(f.loc), wa = cleanPhone(f.wa); if (!okPhone(wa)) return toast("Enter a valid WhatsApp number"); Object.assign(m, { name: f.name, wa, email: f.email, address: f.address, area: f.area, city: f.city, pincode: f.pincode, mapLink: f.loc, lat: l ? l.lat : m.lat, lng: l ? l.lng : m.lng }); save(); toast("Profile updated"); refresh(); };
     const ff = $("#famf"); if (ff) {
       const rows = () => $$("#famrows .famrow").map(r => ({ name: r.querySelector("[data-f=name]").value.trim(), rel: r.querySelector("[data-f=rel]").value.trim(), nak: r.querySelector("[data-f=nak]").value, rashi: r.querySelector("[data-f=rashi]").value })).filter(x => x.name);
