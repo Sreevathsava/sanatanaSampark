@@ -1303,7 +1303,7 @@ PAGES.admin = () => {
   });
   const cnt = (a, f) => a.filter(f).length;
   let body = "";
-  if (tab === "dash") { const st = [["Members", DB.members.length], ["Active members", cnt(DB.members, memActive)], ["Purohits", cnt(DB.priests, p => p.status === "approved")], ["Pending purohits", cnt(DB.priests, p => p.status === "pending")], ["Payments to verify", cnt(DB.members, m => m.membership.status === "Payment submitted")], ["New bookings", cnt(DB.bookings, b => b.status === "Requested" || b.status === "Accepted by purohit")], ["Orders to process", cnt(DB.orders, o => !/Delivered|Cancelled/.test(o.status))], ["Open queries", cnt(DB.queries, q => !q.reply)]]; const rev = DB.members.filter(m => m.membership.amount && m.membership.status === "active").reduce((t, m) => t + m.membership.amount, 0) + DB.orders.filter(o => !/Cancelled|Payment submitted/.test(o.status)).reduce((t, o) => t + o.total, 0); body = `<div class="grid g4">${st.map(([a, b]) => `<div class="card"><div class="mut sm">${a}</div><div style="font:700 36px Eczar">${b}</div></div>`).join("")}<div class="card"><div class="mut sm">Verified collections</div><div style="font:700 36px Eczar;color:var(--saf)">${inr(rev)}</div></div></div>`; }
+  if (tab === "dash") { const st = [["Members", DB.members.length], ["Active members", cnt(DB.members, memActive)], ["Purohits", cnt(DB.priests, p => p.status === "approved")], ["Pending purohits", cnt(DB.priests, p => p.status === "pending")], ["Payments to verify", cnt(DB.members, m => m.membership.status === "Payment submitted")], ["New bookings", cnt(DB.bookings, b => b.status === "Requested" || b.status === "Accepted by purohit")], ["Orders to process", cnt(DB.orders, o => !/Delivered|Cancelled/.test(o.status))], ["Open queries", cnt(DB.queries, q => !q.reply)]]; const rev = DB.members.filter(m => m.membership.amount && m.membership.status === "active").reduce((t, m) => t + m.membership.amount, 0) + DB.orders.filter(o => !/Cancelled|Payment submitted/.test(o.status)).reduce((t, o) => t + o.total, 0); body = `<div class="grid g4">${st.map(([a, b]) => `<div class="card"><div class="mut sm">${a}</div><div style="font:700 36px Eczar">${b}</div></div>`).join("")}<div class="card"><div class="mut sm">Verified collections</div><div style="font:700 36px Eczar;color:var(--saf)">${inr(rev)}</div></div></div>${visitsPanel()}`; }
   if (tab === "members") body = `<div class="scroll"><table class="stack"><thead><tr><th>Member</th><th>Contact</th><th>Area</th><th>Membership</th><th>Actions</th></tr></thead><tbody>${DB.members.slice().reverse().map(m => `<tr><td><div class="row" style="flex-wrap:nowrap">${avatar(m)}<div><b>${esc(m.name)}</b><div class="mut sm">${m.id} · ${dstr(m.joined)}${m.referredBy ? " · ref " + esc(m.referredBy) : ""}</div></div></div></td><td>${esc(m.phone)}<div class="sm">WA ${esc(m.wa)}${m.email ? "<br>" + esc(m.email) : ""}</div></td><td>${esc(m.area)}, ${esc(m.city)} ${esc(m.pincode)}${m.lat ? `<br><a href="${mapLink(m.lat, m.lng)}" target="_blank" rel="noopener">Map</a>` : ""}</td><td>${status(memActive(m) ? "active" : m.membership.status)}${m.membership.utr ? `<div class="sm">UTR ${esc(m.membership.utr)}</div>` : ""}${memActive(m) ? `<div class="sm">till ${dstr(m.membership.till)}</div>` : ""}</td><td><div class="row" style="gap:6px">${!memActive(m) ? `<button class="btn sm" data-mact="activate" data-id="${m.id}">Activate</button>` : ""}${m.membership.status === "Payment submitted" ? `<button class="btn sm alt" data-mact="reject" data-id="${m.id}">Not received</button>` : ""}<button class="btn sm alt" data-mact="edit" data-id="${m.id}">Edit</button><button class="btn sm alt" data-mact="pw" data-id="${m.id}">Reset password</button>${memActive(m) ? `<button class="btn sm alt" data-mact="card" data-id="${m.id}">ID card</button>` : ""}<a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(m.wa, "Namaste " + m.name + " 🙏 – " + APP.name)}">WA</a><button class="btn sm bad" data-mact="del" data-id="${m.id}">Delete</button></div></td></tr>`).join("") || `<tr><td colspan="5" class="mut">No members yet.</td></tr>`}</tbody></table></div>`;
   if (tab === "priests") body = `<button class="btn" data-newpriest style="margin-bottom:12px">Add purohit</button><div class="scroll"><table class="stack"><thead><tr><th>Purohit</th><th>Contact (private)</th><th>Area</th><th>Status</th><th>Actions</th></tr></thead><tbody>${DB.priests.map(p => `<tr><td><div class="row" style="flex-wrap:nowrap">${avatar(p)}<div><b>${esc(p.name)}</b><div class="mut sm">${p.id} · YOB ${esc(p.yob)} · ${p.offerings.length} poojas${p.sample ? " · sample" : ""}</div></div></div></td><td>${esc(p.phone)}<div class="sm">WA ${esc(p.wa)}</div></td><td>${esc(p.area)}, ${esc(p.city)}</td><td>${status(p.status)}</td><td><div class="row" style="gap:6px">${p.status !== "approved" ? `<button class="btn sm" data-pact="approve" data-id="${p.id}">Approve</button>` : `<button class="btn sm alt" data-pact="block" data-id="${p.id}">Block</button>`}<button class="btn sm alt" data-pact="verify" data-id="${p.id}">${p.verified ? "Unverify" : "Mark verified"}</button><button class="btn sm alt" data-pact="edit" data-id="${p.id}">Edit</button><button class="btn sm alt" data-pact="pw" data-id="${p.id}">Reset password</button>${p.status === "approved" ? `<button class="btn sm alt" data-pact="card" data-id="${p.id}">ID card</button>` : ""}<a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(p.wa, "Namaskara " + p.name + " 🙏 – " + APP.name)}">WA</a><button class="btn sm bad" data-pact="del" data-id="${p.id}">Delete</button></div></td></tr>`).join("")}</tbody></table></div>`;
   if (tab === "poojas") body = `<button class="btn" data-poact="new" style="margin-bottom:12px">Add pooja</button><div class="scroll"><table class="stack"><thead><tr><th>Pooja</th><th>Category</th><th>Base dakshina</th><th>Items</th><th>Actions</th></tr></thead><tbody>${DB.poojas.map(x => `<tr><td><b>${esc(x.name)}</b><div class="mut sm">${esc(x.dur)}</div></td><td>${esc(x.cat)}</td><td>${inr(x.base)}</td><td>${x.items.length} · kit ${inr(x.items.reduce((t, i) => t + +i.p, 0))}</td><td><div class="row" style="gap:6px"><button class="btn sm alt" data-poact="edit" data-id="${esc(x.id)}">Edit</button><button class="btn sm bad" data-poact="del" data-id="${esc(x.id)}">Delete</button></div></td></tr>`).join("")}</tbody></table></div>`;
@@ -1527,7 +1527,47 @@ PAGES.japa = () => {
   <div class="card" style="margin-top:14px"><h3>Practice</h3><dl class="kv"><dt>Malas completed</dt><dd id="jm">0</dd><dt>Today's count</dt><dd id="jt">0</dd></dl><h3 style="margin-top:14px">Last 7 days</h3>${days.map(([d, n]) => `<div class="row" style="flex-wrap:nowrap"><span style="width:96px" class="sm">${d}</span><div class="bar" style="flex:1"><i style="width:${Math.min(100, n / 1080 * 100)}%"></i></div><b class="sm" style="width:52px;text-align:right">${n}</b></div>`).join("") || "<p class='mut'>Start counting to see your history.</p>"}<p class="sm mut">Your japa history is kept on this device.</p></div></div></div></div>`;
 };
 
-window.addEventListener("hashchange", () => { $$(".modal").forEach(m => m.remove()); if (drone && location.hash !== "#japa") { drone.close(); drone = null; } render(); });
+// ---------- Visitor counter (page views; the admin's own browsing is not counted) ----------
+const VKEY = "ss_visits_local", vid = (() => { let v = ls.get("ss_vid", ""); if (!/^[a-z0-9]{12,32}$/.test(v)) { v = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).slice(0, 20); ls.set("ss_vid", v); } return v; })();
+let lastTracked = "";
+function trackVisit() {
+  try {
+    const page = ((location.hash || "#home").slice(1) || "home").slice(0, 60);
+    if (page === lastTracked || /^admin/.test(page) || (S && isAdmin())) return;
+    const first = !lastTracked; lastTracked = page;
+    let ref = null; if (first && document.referrer) { try { const h = new URL(document.referrer).hostname.replace(/^www\./, ""); if (h && h !== location.hostname) ref = h.slice(0, 100); } catch (e) { } }
+    const row = { vid, page, ref, device: matchMedia("(max-width: 760px)").matches || /Mobi|Android/i.test(navigator.userAgent) ? "mobile" : "desktop" };
+    if (SBM && sb) sb.from("visits").insert(row).then(() => { }, () => { });
+    else if (!SBM) { const a = ls.get(VKEY, []); a.push({ ...row, ts: new Date().toISOString() }); ls.set(VKEY, a.slice(-5000)); }
+  } catch (e) { }
+}
+const istDay = d => new Date(new Date(d).getTime() + 19800000).toISOString().slice(0, 10);
+function localVisitStats() {
+  const a = ls.get(VKEY, []), now = Date.now(), today = istDay(now);
+  const sum = r => ({ views: r.length, visitors: new Set(r.map(x => x.vid)).size });
+  const since = days => a.filter(x => istDay(x.ts) > istDay(now - days * 864e5));
+  const top = (r, k, n) => Object.entries(r.reduce((o, x) => { if (x[k]) o[x[k]] = (o[x[k]] || 0) + 1; return o; }, {})).sort((p, q) => q[1] - p[1]).slice(0, n).map(([name, views]) => ({ name, views }));
+  const daily = []; for (let i = 13; i >= 0; i--) { const d = istDay(now - i * 864e5), r = a.filter(x => istDay(x.ts) === d); daily.push({ day: d, ...sum(r) }); }
+  const m = since(30);
+  return { today: sum(a.filter(x => istDay(x.ts) === today)), week: sum(since(7)), month: m.length ? sum(m) : sum([]), all: sum(a), daily, pages: top(m, "page", 8), refs: top(m, "ref", 6), devices: top(m, "device", 2) };
+}
+function visitsPanel() {
+  onRender(async () => {
+    const el = $("#vstats"); if (!el) return;
+    let v = null;
+    if (SBM) { const { data, error } = await sb.rpc("visit_stats"); if (error || !data) { el.innerHTML = `<p class="mut sm">Visitor numbers are not available yet. Run <b>08_visitors.sql</b> in Supabase once.</p>`; return; } v = data; }
+    else v = localVisitStats();
+    const pg = p => p === "home" ? "Home" : "#" + p, tiles = [["Today", v.today], ["Last 7 days", v.week], ["Last 30 days", v.month], ["All time", v.all]];
+    const mx = Math.max(1, ...v.daily.map(d => d.visitors));
+    const list = (t, r, f) => `<div class="card"><h4 style="margin:0 0 8px">${t}</h4>${r && r.length ? r.map(x => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span class="sm">${esc(f(x.name))}</span><b class="sm">${x.views}</b></div>`).join("") : `<p class="mut sm">No data yet.</p>`}</div>`;
+    el.innerHTML = `<div class="grid g4">${tiles.map(([k, x]) => `<div class="card"><div class="mut sm">${k}</div><div style="font:700 36px Eczar">${x.visitors}</div><div class="sm mut">visitors · ${x.views} page views</div></div>`).join("")}</div>
+      <div class="card" style="margin-top:12px"><h4 style="margin:0 0 10px">Visitors per day (last 14 days)</h4><div style="display:flex;align-items:flex-end;gap:6px;height:140px">${v.daily.map(d => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%" title="${d.day}: ${d.visitors} visitors, ${d.views} page views"><span class="sm">${d.visitors || ""}</span><div style="width:100%;max-width:34px;height:${Math.round(d.visitors / mx * 100)}px;min-height:2px;background:var(--saf);border-radius:6px 6px 0 0"></div><span class="sm mut" style="font-size:11px">${d.day.slice(8)}/${d.day.slice(5, 7)}</span></div>`).join("")}</div></div>
+      <div class="grid g3" style="margin-top:12px">${list("Top pages (30 days)", v.pages, pg)}${list("Came from (30 days)", v.refs, x => x)}${list("Devices (30 days)", v.devices, x => x === "mobile" ? "📱 Mobile" : "💻 Desktop")}</div>
+      <p class="sm mut">Counting started when this feature went live. Your own admin browsing is not counted. A visitor is one browser on one device.</p>`;
+  });
+  return `<h3 style="margin-top:24px">🌐 Site visitors</h3><div id="vstats" class="mut sm">Loading visitor numbers…</div>`;
+}
+window.addEventListener("hashchange", () => { $$(".modal").forEach(m => m.remove()); if (drone && location.hash !== "#japa") { drone.close(); drone = null; } render(); trackVisit(); });
 // ---------- Auto logout after inactivity ----------
 const IDLE_MIN = 10;
 let lastAct = Date.now();
@@ -1544,7 +1584,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S 
 (async () => {
   if (S && ls.get("ss_act", 0) && Date.now() - ls.get("ss_act", 0) > IDLE_MIN * 60000) { lastAct = 0; } else ls.set("ss_act", Date.now());
   addKn(); const ay = ls.get("ss_ayan", 0); AS.setAyanamsa(+ay);
-  if (!SBM) { if (S && idleTooLong()) { setSession(null); lastAct = Date.now(); ls.set("ss_act", lastAct); } return render(); }
+  if (!SBM) { if (S && idleTooLong()) { setSession(null); lastAct = Date.now(); ls.set("ss_act", lastAct); } render(); return trackVisit(); }
   $("#app").innerHTML = '<div class="page wrap"><h2>Loading…</h2></div>';
   try {
     await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
@@ -1554,7 +1594,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S 
     lastAct = Date.now(); ls.set("ss_act", lastAct);
     await loadAll(); if (data.session) await whoami(); else setSession(null);
   } catch (e) { console.error(e); toast("Could not connect to the database. Check your internet connection."); }
-  render();
+  render(); trackVisit();
 })();
 }
 
