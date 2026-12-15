@@ -28,15 +28,15 @@ const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&a
 
 type Mail = { to: string; subject: string; title: string; hello?: string; intro: string; raw?: string; attachments?: { filename: string; content: string; content_id?: string }[]; rows?: [string, unknown][]; table?: { head: string[]; rows: unknown[][] }; cta?: { label: string; url: string }; cta2?: { label: string; url: string }; note?: string };
 // Member ID card (navy + gold), photo embedded inline with cid:memberphoto
-function idCard(m: Row): { html: string; attachments: { filename: string; content: string; content_id: string }[] } {
+function idCard(m: Row, kind = "member"): { html: string; attachments: { filename: string; content: string; content_id: string }[] } {
   const ph = String(m.photo || ""), mt = ph.match(/^data:image\/(\w+);base64,(.+)$/);
   const attachments = mt ? [{ filename: `member-photo.${mt[1] === "jpeg" ? "jpg" : mt[1]}`, content: mt[2], content_id: "memberphoto" }] : [];
   const pic = mt ? `<img src="cid:memberphoto" width="96" height="118" alt="" style="display:block;width:96px;height:118px;object-fit:cover;border-radius:8px;border:2px solid #C9961A">` : `<div style="width:96px;height:118px;border-radius:8px;background:#C9961A;color:#04080F;font:700 44px Georgia,serif;text-align:center;line-height:118px">${esc(String(m.name || "?")[0].toUpperCase())}</div>`;
   const row = (k: string, v: unknown) => `<div style="font-size:13px;line-height:1.7"><span style="color:#C9961A">${k}:</span> <b style="color:#ffffff">${esc(v)}</b></div>`;
   const html = `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:440px;margin:0 auto 20px;border-collapse:separate;border:3px solid #C9961A;border-radius:16px;background:#04080F;overflow:hidden">
 <tr><td colspan="2" style="padding:12px 16px;text-align:center;border-bottom:3px solid #C9961A"><div style="color:#C9961A;font-size:11px">🪷 By the Grace of Sri Moola Rama &amp; Sri Raghavendra Swamy</div><div style="color:#ffffff;font:700 20px Georgia,serif;margin-top:4px">🪔 Sanatana Sampark</div></td></tr>
-<tr><td colspan="2" style="padding:10px 16px 0;color:#C9961A;font:700 12px Arial,sans-serif;letter-spacing:1px">MEMBER ID CARD</td></tr>
-<tr><td style="padding:10px 12px 14px 16px;width:100px;vertical-align:top">${pic}</td><td style="padding:10px 16px 14px 4px;vertical-align:top"><div style="color:#ffffff;font:700 18px Georgia,serif;margin-bottom:4px">${esc(m.name)}</div>${row("Member ID", m.id)}${row("Mobile", m.phone)}${row("Valid till", m.membership_till ? day(m.membership_till) : "–")}${row("Member since", m.joined ? day(m.joined) : "–")}</td></tr>
+<tr><td colspan="2" style="padding:10px 16px 0;color:#C9961A;font:700 12px Arial,sans-serif;letter-spacing:1px">${kind === "priest" ? "PUROHIT ID CARD" : "MEMBER ID CARD"}</td></tr>
+<tr><td style="padding:10px 12px 14px 16px;width:100px;vertical-align:top">${pic}</td><td style="padding:10px 16px 14px 4px;vertical-align:top"><div style="color:#ffffff;font:700 18px Georgia,serif;margin-bottom:4px">${esc(m.name)}</div>${kind === "priest" ? `${row("Purohit ID", m.id)}${row("Sampradaya", m.sampradaya || "–")}${row("Status", m.verified ? "✓ Verified" : "Approved")}${row("Since", m.joined ? day(m.joined) : "–")}` : `${row("Member ID", m.id)}${row("Mobile", m.phone)}${row("Valid till", m.membership_till ? day(m.membership_till) : "–")}${row("Member since", m.joined ? day(m.joined) : "–")}`}</td></tr>
 <tr><td colspan="2" style="padding:8px 12px;background:#C9961A;color:#04080F;font:700 11px Arial,sans-serif;text-align:center">Powered by Sri Rama Disha Digital Solutions · ${PHONE}</td></tr></table>`;
   return { html, attachments };
 }
@@ -152,18 +152,20 @@ export async function handle(req: Request): Promise<Response> {
       if (p.email) await mail(p.email, { subject: "Your password was reset by our team", title: "Password reset", hello: `Namaste ${p.name},`, intro: "Our team has reset your Sanatana Sampark password as requested. You will receive the temporary password on WhatsApp. Please set your own password after logging in (My account → Profile)." });
       return json({ ok: true, temp });
     }
-    // 4. Email the member ID card (the member themselves, or the admin for any member)
+    // 4. Email the ID card (member or purohit themselves, or the admin for anyone)
     if (b.action === "email_id_card") {
+      const kind = b.kind === "priest" ? "priest" : "member";
       const auth = req.headers.get("Authorization") || "";
       const u = await fetch(`${SB()}/auth/v1/user`, { headers: { apikey: env("SUPABASE_ANON_KEY"), Authorization: auth } });
       const uid = u.ok ? (await u.json())?.id : null;
-      const [m] = await rest(`members?id=eq.${encodeURIComponent(String(b.id || ""))}&select=*`);
-      if (!m) return json({ ok: false, error: "Member not found" }, 404);
+      const [m] = await rest(`${tbl(kind)}?id=eq.${encodeURIComponent(String(b.id || ""))}&select=*`);
+      if (!m) return json({ ok: false, error: "Not found" }, 404);
       if (!(uid && m.user_id === uid) && !await callerIsAdmin(req)) return json({ ok: false, error: "Please log in again" }, 403);
-      if (!m.email) return json({ ok: false, error: "No email is saved for this member" }, 400);
-      if (m.membership_status !== "active") return json({ ok: false, error: "The ID card is available once membership is active" }, 400);
-      const card = idCard(m);
-      const sent = await mail(m.email, { subject: "Your Sanatana Sampark member ID card 🪔", title: "Your member ID card", hello: `Namaste ${m.name},`, intro: "Here is your Sanatana Sampark member ID card. Please show it when you meet our purohits or contact our team.", raw: card.html, attachments: card.attachments, cta: { label: "Open My account", url: `${SITE()}#account` } });
+      if (!m.email) return json({ ok: false, error: "No email is saved" }, 400);
+      if (kind === "member" && m.membership_status !== "active") return json({ ok: false, error: "The ID card is available once membership is active" }, 400);
+      if (kind === "priest" && m.status !== "approved") return json({ ok: false, error: "The ID card is available once the profile is approved" }, 400);
+      const card = idCard(m, kind);
+      const sent = await mail(m.email, { subject: `Your Sanatana Sampark ${kind === "priest" ? "purohit" : "member"} ID card 🪔`, title: `Your ${kind === "priest" ? "purohit" : "member"} ID card`, hello: `${kind === "priest" ? "Namaskara" : "Namaste"} ${m.name},`, intro: kind === "priest" ? "Here is your Sanatana Sampark purohit ID card. Please carry it when you visit devotees for a pooja." : "Here is your Sanatana Sampark member ID card. Please show it when you meet our purohits or contact our team.", raw: card.html, attachments: card.attachments, cta: { label: kind === "priest" ? "Open my dashboard" : "Open My account", url: `${SITE()}#account` } });
       return json(sent ? { ok: true } : { ok: false, error: "Could not send the email right now" }, sent ? 200 : 500);
     }
     return json({ ok: false, error: "Unknown action" }, 400);
