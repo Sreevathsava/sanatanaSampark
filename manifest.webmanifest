@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Sanatana Sampark",
+  "short_name": "Sampark",
+  "description": "Book trusted purohits for poojas and homas, order pooja items, and see daily panchanga, festivals, muhurta, kundali matching and more. Powered by Sri Rama Disha Digital Solutions.",
+  "lang": "en-IN",
+  "start_url": "/?source=app#home",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fffaf3",
+  "theme_color": "#7a1f1f",
+  "categories": ["lifestyle", "social"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
