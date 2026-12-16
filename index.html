@@ -604,6 +604,13 @@ function blank() {
 }
 let DB = ls.get(KEY, null) || blank();
 const save = () => { if (SBM) return sync(); if (!ls.set(KEY, DB)) toast("Could not save in this browser (storage is full or blocked)."); };
+// Member / purohit numbers: SS-M-00001, SS-P-00001 (Supabase gives the next number; local preview counts here)
+async function ssId(kind) {
+  if (SBM) { try { const { data } = await sb.rpc("next_ss_id", { p_kind: kind }); if (data) return data; } catch (e) { } return nextId(kind); }
+  const list = kind === "M" ? DB.members : DB.priests, rx = new RegExp("^SS-" + kind + "-(\\d+)$");
+  const n = list.reduce((mx, x) => { const r = rx.exec(x.id || ""); return r ? Math.max(mx, +r[1]) : mx; }, 0) + 1;
+  return "SS-" + kind + "-" + String(n).padStart(5, "0");
+}
 const nextId = p => p + Date.now().toString(36).slice(-5).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
 let S = ls.get(SKEY, null);
 const setSession = s => { S = s; ls.set(SKEY, s); if (s) { try { lastAct = Date.now(); } catch (e) { } ls.set("ss_act", Date.now()); } };
@@ -1019,8 +1026,8 @@ PAGES.join = ref => {
       if (!$("#noemail").checked && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email || "")) return toast("Please enter your email, or tick “I don't have an email”");
       const l = parseLoc(f.loc), refBy = DB.members.find(m => m.code === (f.ref || "").trim().toUpperCase());
       const m = { id: nextId("M"), name: f.name.trim(), phone: ph, wa, email: (f.email || "").trim(), address: f.address.trim(), area: f.area.trim(), city: f.city.trim(), pincode: f.pincode.trim(), lat: l ? l.lat : null, lng: l ? l.lng : null, mapLink: f.loc.trim(), code: "SS" + ph.slice(-4) + Math.random().toString(36).slice(2, 4).toUpperCase(), referredBy: refBy ? refBy.code : "", joined: Date.now(), membership: { status: "Pending payment" }, kundalis: [], photo: e.target._photo ? e.target._photo() : "", pwCustom: true, pwHash: SBM ? undefined : await sha256(f.pw) };
-      if (SBM) { const btn = e.target.querySelector("button.btn:last-of-type"); const { data, error } = await sb.auth.signUp({ email: mEmail(ph), password: "ss" + f.pw }); if (error) return toast(authErr(error)); if (!data.session) return toast("Account created but not signed in – turn off 'Confirm email' in Supabase Auth settings."); m.uid = data.user.id; m.referredBy = (f.ref || "").trim().toUpperCase(); DB.members.push(m); await sync(); await loadAll(); await whoami(); }
-      else { DB.members.push(m); save(); setSession({ t: "member", id: m.id }); }
+      if (SBM) { const btn = e.target.querySelector("button.btn:last-of-type"); const { data, error } = await sb.auth.signUp({ email: mEmail(ph), password: "ss" + f.pw }); if (error) return toast(authErr(error)); if (!data.session) return toast("Account created but not signed in – turn off 'Confirm email' in Supabase Auth settings."); m.uid = data.user.id; m.id = await ssId("M"); m.referredBy = (f.ref || "").trim().toUpperCase(); DB.members.push(m); await sync(); await loadAll(); await whoami(); }
+      else { m.id = await ssId("M"); DB.members.push(m); save(); setSession({ t: "member", id: m.id }); }
       modal(`<h3>Welcome, ${esc(m.name)} 🙏</h3><p>Log in with your mobile number <b>${ph}</b> and the password you just chose.</p><a class="btn" href="#membership" data-close>Continue to membership payment</a>`);
     };
   });
@@ -1054,9 +1061,9 @@ PAGES.registerpriest = () => {
       if (SBM) {
         const { data, error } = await sb.auth.signUp({ email: pEmail(ph), password: "ss" + f.pw }); if (error) return toast(authErr(error)); if (!data.session) return toast("Account created but not signed in – turn off 'Confirm email' in Supabase Auth settings.");
         const cl = await sb.rpc("claim_priest", { p_phone: ph, p_yob: p.yob });
-        if (!cl.data) { p.uid = data.user.id; DB.priests.push(p); await sync(); } else { await loadAll(); const c = priestById(cl.data); if (c) { c.pwCustom = true; await sync(); } }
+        if (!cl.data) { p.uid = data.user.id; p.id = await ssId("P"); p.offerings.forEach(o => o.priestId && (o.priestId = p.id)); DB.priests.push(p); await sync(); } else { await loadAll(); const c = priestById(cl.data); if (c) { c.pwCustom = true; await sync(); } }
         await loadAll(); await whoami();
-      } else { DB.priests.push(p); save(); setSession({ t: "priest", id: p.id }); }
+      } else { p.id = await ssId("P"); DB.priests.push(p); save(); setSession({ t: "priest", id: p.id }); }
       modal(`<h3>Namaskara, ${esc(p.name)} 🙏</h3><p>Your profile is submitted for verification. Log in with your mobile number <b>${ph}</b> and the password you just chose.</p><a class="btn" href="#account" data-close>Go to my dashboard</a>`);
     };
   });
@@ -1335,11 +1342,11 @@ function editPriest(p) {
   modal(`<h3>${n ? "Add" : "Edit"} purohit</h3><form id="ep"><div class="row"><span id="epv">${avatar(p)}</span><input type="file" id="epp" accept="image/*" style="flex:1"></div><div class="grid g2" style="gap:0 10px"><div><label>Name</label><input name="name" required value="${esc(p.name)}"></div><div><label>Year of birth</label><input name="yob" required value="${esc(p.yob)}"></div><div><label>Mobile</label><input name="phone" required value="${esc(p.phone)}"></div><div><label>WhatsApp</label><input name="wa" value="${esc(p.wa)}"></div><div><label>Email</label><input name="email" value="${esc(p.email)}"></div><div><label>Sampradaya</label><input name="sampradaya" value="${esc(p.sampradaya)}"></div><div><label>Languages</label><input name="languages" value="${esc(p.languages)}"></div><div><label>Experience</label><input name="experience" type="number" value="${+p.experience}"></div><div><label>Area</label><input name="area" value="${esc(p.area)}"></div><div><label>City</label><input name="city" value="${esc(p.city)}"></div><div><label>Pincode</label><input name="pincode" value="${esc(p.pincode)}"></div><div><label>Location (lat, lng)</label><input name="loc" value="${p.lat ? p.lat + ", " + p.lng : ""}"></div></div><label>About</label><textarea name="about">${esc(p.about)}</textarea>
   <h3 style="margin-top:12px">Poojas &amp; dakshina</h3><table><tbody id="epo">${DB.poojas.map(x => { const o = p.offerings.find(y => y.poojaId === x.id); return `<tr data-id="${esc(x.id)}"><td><input type="checkbox" ${o ? "checked" : ""} style="width:22px;min-height:22px" aria-label="${esc(x.name)}"></td><td>${esc(x.name)}</td><td><input type="number" value="${o ? o.price : x.base}" style="width:110px"></td></tr>`; }).join("")}</tbody></table><div class="row" style="margin-top:12px"><button class="btn">Save</button><button type="button" class="btn alt" data-close>Cancel</button></div></form>`, el => {
     let photo = p.photo; el.querySelector("#epp").onchange = async e => { try { photo = await readPhoto(e.target.files[0], 800, .92); el.querySelector("#epv").innerHTML = `<img class="avatar" src="${photo}" alt="">`; } catch (x) { } };
-    el.querySelector("#ep").onsubmit = e => {
+    el.querySelector("#ep").onsubmit = async e => {
       e.preventDefault(); const f = fd(e.target), ph = cleanPhone(f.phone), l = parseLoc(f.loc); if (!okPhone(ph)) return toast("Invalid mobile");
       if (DB.priests.some(x => x.phone === ph && x !== p)) return toast("Another purohit uses this number");
       Object.assign(p, { name: f.name, yob: f.yob, phone: ph, wa: cleanPhone(f.wa || f.phone), email: f.email, sampradaya: f.sampradaya, languages: f.languages, experience: +f.experience, area: f.area, city: f.city, pincode: f.pincode, about: f.about, photo, lat: l ? l.lat : null, lng: l ? l.lng : null, offerings: [...el.querySelectorAll("#epo tr")].filter(r => r.querySelector("input[type=checkbox]").checked).map(r => ({ poojaId: r.dataset.id, price: +r.querySelector("input[type=number]").value || 0 })) });
-      if (n) { p.id = nextId("P"); p.joined = Date.now(); DB.priests.push(p); } save(); el.remove(); refresh();
+      if (n) { p.id = await ssId("P"); p.joined = Date.now(); DB.priests.push(p); } save(); el.remove(); refresh();
     };
   });
 }
